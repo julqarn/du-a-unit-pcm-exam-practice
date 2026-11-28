@@ -153,3 +153,61 @@ button { cursor: pointer; }
   .card { padding: 15px; }
   .qtext { font-size: 1.05rem; }
 }
+
+/* Dark mode */
+html[data-theme="dark"] {
+  --bg: #0c1424;
+  --surface: #152039;
+  --surface-2: #1a2947;
+  --ink: #e9effa;
+  --muted: #a9b8d2;
+  --line: #2c3e63;
+  --green: #7ed492;
+  --green-bg: #14331f;
+  --red: #ff9d94;
+  --red-bg: #3d1c1a;
+  --amber: #f2c96b;
+  --amber-bg: #3a2f10;
+  --shadow: 0 14px 34px rgba(0, 0, 0, 0.35);
+}
+html[data-theme="dark"] body { background: var(--bg); }
+html[data-theme="dark"] .hero { background: linear-gradient(135deg, #081a36, #123a6d 62%, #0b4f47); }
+html[data-theme="dark"] .stat-num { color: #9cc2f2; }
+html[data-theme="dark"] .timer { color: #9cc2f2; }
+html[data-theme="dark"] .timer.low { color: var(--red); }
+html[data-theme="dark"] .explain b { color: #9cc2f2; }
+html[data-theme="dark"] .chip { background: #22345c; color: #d3e2f8; }
+html[data-theme="dark"] .chip.qno { background: var(--brand-2); color: #fff; }
+html[data-theme="dark"] .option.selected { background: #23406e; border-color: #7fb0e8; }
+html[data-theme="dark"] .progressbar { background: #22345c; }
+html[data-theme="dark"] .field select,
+html[data-theme="dark"] .field input,
+html[data-theme="dark"] .search { background: var(--surface-2); }
+.theme-toggle { margin-left: auto; }
+
+/* Handwritten solutions */
+.hand {
+  font-family: var(--font-hand), "Kalam", var(--font-hind), "Hind Siliguri", sans-serif;
+  font-size: 1.06rem;
+  line-height: 1.9;
+  background-image: repeating-linear-gradient(transparent, transparent 33px, rgba(29, 92, 158, 0.14) 34px);
+  background-position: 0 8px;
+}
+html[data-theme="dark"] .hand {
+  background-image: repeating-linear-gradient(transparent, transparent 33px, rgba(156, 194, 242, 0.16) 34px);
+}
+.hand b { font-weight: 700; }
+
+/* Math notation */
+.frac {
+  display: inline-flex;
+  flex-direction: column;
+  vertical-align: middle;
+  text-align: center;
+  margin: 0 2px;
+  line-height: 1.25;
+}
+.frac-num { border-bottom: 1.5px solid currentColor; padding: 0 4px; }
+.frac-den { padding: 0 4px; }
+.sqrt-inner { border-top: 1.5px solid currentColor; padding: 0 2px; }
+sup, sub { font-size: 0.72em; line-height: 0; }

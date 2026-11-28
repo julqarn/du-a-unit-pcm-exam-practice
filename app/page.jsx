@@ -35,28 +35,74 @@ function QuestionMeta({ q, indexLabel }) {
   );
 }
 
+function renderMath(text, keyPrefix = "m") {
+  const pattern =
+    /\^\(([^()]*)\)|\^\{([^{}]*)\}|\^([A-Za-z0-9+\-−]+)|_\(([^()]*)\)|_\{([^{}]*)\}|_([A-Za-z0-9]+)|√\(([^()]*)\)|\(([^()]{1,60})\)\/\(([^()]{1,60})\)|(?<![\w.])(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)(?![\w.])/g;
+  const parts = [];
+  let last = 0;
+  let match;
+  let i = 0;
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > last) parts.push(text.slice(last, match.index));
+    const key = `${keyPrefix}-${i++}`;
+    if (match[1] !== undefined || match[2] !== undefined || match[3] !== undefined) {
+      const inner = match[1] ?? match[2] ?? match[3];
+      parts.push(<sup key={key}>{renderMath(inner, key)}</sup>);
+    } else if (match[4] !== undefined || match[5] !== undefined || match[6] !== undefined) {
+      const inner = match[4] ?? match[5] ?? match[6];
+      parts.push(<sub key={key}>{renderMath(inner, key)}</sub>);
+    } else if (match[7] !== undefined) {
+      parts.push(
+        <span key={key} className="sqrt">
+          √<span className="sqrt-inner">{renderMath(match[7], key)}</span>
+        </span>
+      );
+    } else if (match[8] !== undefined) {
+      parts.push(
+        <span key={key} className="frac">
+          <span className="frac-num">{renderMath(match[8], key)}</span>
+          <span className="frac-den">{renderMath(match[9], key)}</span>
+        </span>
+      );
+    } else {
+      parts.push(
+        <span key={key} className="frac">
+          <span className="frac-num">{match[10]}</span>
+          <span className="frac-den">{match[11]}</span>
+        </span>
+      );
+    }
+    last = pattern.lastIndex;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts;
+}
+
+function MathText({ text }) {
+  if (!text) return null;
+  return <>{renderMath(String(text))}</>;
+}
+
 function Explanation({ q }) {
+  const sections = [
+    ["ধারণা", q.concept],
+    ["ধাপে ধাপে সমাধান", q.solution],
+    ["শর্টকাট", q.shortcut],
+    ["বিশেষজ্ঞ মন্তব্য", q.expert],
+    ["বিকল্প পদ্ধতি", q.alternative],
+    ["উন্নত জ্ঞান", q.advanced],
+  ].filter(([, value]) => value);
   return (
     <div>
       <p className={`answer-line${q.flawed ? " flawed" : ""}`}>
-        সঠিক উত্তর: {correctAnswerText(q)}
+        সঠিক উত্তর: <MathText text={correctAnswerText(q)} />
       </p>
       {q.answer_note ? <p className="small muted">{q.answer_note}</p> : null}
-      {q.concept ? (
-        <p className="explain">
-          <b>ধারণা:</b> {q.concept}
+      {sections.map(([label, value]) => (
+        <p className="explain hand" key={label}>
+          <b>{label}:</b> <MathText text={value} />
         </p>
-      ) : null}
-      {q.solution ? (
-        <p className="explain">
-          <b>ধাপে ধাপে সমাধান:</b> {q.solution}
-        </p>
-      ) : null}
-      {q.shortcut ? (
-        <p className="explain">
-          <b>শর্টকাট:</b> {q.shortcut}
-        </p>
-      ) : null}
+      ))}
     </div>
   );
 }
@@ -65,6 +111,20 @@ export default function Home() {
   const [questions, setQuestions] = useState([]);
   const [loadError, setLoadError] = useState("");
   const [view, setView] = useState("home");
+  const [theme, setTheme] = useState("light");
+
+  useEffect(() => {
+    setTheme(document.documentElement.dataset.theme || "light");
+  }, []);
+
+  function toggleTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem("pcm-theme", next);
+    } catch {}
+  }
 
   const [subjects, setSubjects] = useState(["physics", "chemistry", "math"]);
   const [chapters, setChapters] = useState([]);
@@ -476,6 +536,9 @@ export default function Home() {
             {label}
           </button>
         ))}
+        <button className="theme-toggle" onClick={toggleTheme} aria-label="থিম বদলান">
+          {theme === "dark" ? "☀ লাইট মোড" : "☾ ডার্ক মোড"}
+        </button>
       </nav>
 
       {!questions.length ? <div className="card empty">প্রশ্ন লোড হচ্ছে…</div> : null}
@@ -534,7 +597,7 @@ export default function Home() {
               <div style={{ width: `${(exam.answers.filter((a) => a !== null).length / exam.items.length) * 100}%` }} />
             </div>
             <QuestionMeta q={exam.items[exam.current].q} indexLabel={`প্রশ্ন ${bn(exam.current + 1)}`} />
-            <p className="qtext">{exam.items[exam.current].q.question}</p>
+            <p className="qtext"><MathText text={exam.items[exam.current].q.question} /></p>
             <div className="options">
               {exam.items[exam.current].options.map((opt, i) => (
                 <button
@@ -548,7 +611,7 @@ export default function Home() {
                     })
                   }
                 >
-                  <b>({OPTION_LABELS[i]})</b> {opt.text}
+                  <b>({OPTION_LABELS[i]})</b> <MathText text={opt.text} />
                 </button>
               ))}
             </div>
@@ -646,7 +709,7 @@ export default function Home() {
               return (
                 <div className="review-item" key={item.q.id}>
                   <QuestionMeta q={item.q} indexLabel={`প্রশ্ন ${bn(i + 1)}`} />
-                  <p className="qtext">{item.q.question}</p>
+                  <p className="qtext"><MathText text={item.q.question} /></p>
                   <p>
                     তোমার উত্তর:{" "}
                     {ans === null ? "দেওয়া হয়নি" : `(${OPTION_LABELS[item.options.findIndex((o) => o.orig === ans)]}) ${item.options.find((o) => o.orig === ans)?.text}`}
@@ -676,7 +739,7 @@ export default function Home() {
               {quiz.items.map((item, i) => (
                 <div className="review-item" key={item.q.id}>
                   <QuestionMeta q={item.q} indexLabel={`প্রশ্ন ${bn(i + 1)}`} />
-                  <p className="qtext">{item.q.question}</p>
+                  <p className="qtext"><MathText text={item.q.question} /></p>
                   <Explanation q={item.q} />
                 </div>
               ))}
@@ -693,7 +756,7 @@ export default function Home() {
               </span>
             </div>
             <QuestionMeta q={quiz.items[quiz.index].q} indexLabel={`প্রশ্ন ${bn(quiz.index + 1)}`} />
-            <p className="qtext">{quiz.items[quiz.index].q.question}</p>
+            <p className="qtext"><MathText text={quiz.items[quiz.index].q.question} /></p>
             <div className="options">
               {quiz.items[quiz.index].options.map((opt, i) => {
                 const item = quiz.items[quiz.index];
@@ -706,7 +769,7 @@ export default function Home() {
                   : "";
                 return (
                   <button key={i} className={`option${cls}`} disabled={quiz.locked} onClick={() => answerQuiz(opt.orig)}>
-                    <b>({OPTION_LABELS[i]})</b> {opt.text}
+                    <b>({OPTION_LABELS[i]})</b> <MathText text={opt.text} />
                   </button>
                 );
               })}
@@ -757,7 +820,7 @@ export default function Home() {
             {writtenList.map((q) => (
               <div className="list-item" key={q.id}>
                 <QuestionMeta q={q} indexLabel={`লিখিত ${bn(q.q_no)}`} />
-                <p className="qtext">{q.question}</p>
+                <p className="qtext"><MathText text={q.question} /></p>
                 <button
                   className="btn"
                   onClick={() => {
@@ -823,11 +886,11 @@ export default function Home() {
           {bankPageItems.map((q) => (
             <div className="list-item" key={q.id}>
               <QuestionMeta q={q} indexLabel={q.type === "mcq" ? `প্রশ্ন ${bn(q.q_no)}` : `লিখিত ${bn(q.q_no)}`} />
-              <p className="qtext">{q.question}</p>
+              <p className="qtext"><MathText text={q.question} /></p>
               {q.type === "mcq" ? (
                 <div className="options">
                   {(q.options || []).map((opt, i) => (
-                    <div className="option" key={i}><b>({OPTION_LABELS[i]})</b> {opt}</div>
+                    <div className="option" key={i}><b>({OPTION_LABELS[i]})</b> <MathText text={opt} /></div>
                   ))}
                 </div>
               ) : null}
