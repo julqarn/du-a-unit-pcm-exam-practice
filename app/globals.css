@@ -299,3 +299,28 @@ button.check { color: var(--ink); }
 }
 html[data-theme="dark"] .check { background: var(--surface-2); }
 html[data-theme="dark"] .check.on { color: #fff; }
+
+/* Form controls matched to theme background */
+select,
+input[type="text"],
+input[type="number"],
+input[type="search"] {
+  background-color: var(--surface-2);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.toolbar select { width: 100%; }
+select option {
+  background-color: var(--surface);
+  color: var(--ink);
+}
+select:focus-visible,
+input[type="text"]:focus-visible,
+input[type="number"]:focus-visible,
+input[type="search"]:focus-visible {
+  outline: 2px solid var(--brand-2);
+  outline-offset: 1px;
+  border-color: var(--brand-2);
+}
