@@ -130,6 +130,7 @@ export default function Home() {
   const [loadError, setLoadError] = useState("");
   const [view, setView] = useState("home");
   const [theme, setTheme] = useState("light");
+  const [devtoolsOpen, setDevtoolsOpen] = useState(false);
 
   useEffect(() => {
     const syncTheme = () => {
@@ -162,6 +163,39 @@ export default function Home() {
       localStorage.setItem("pcm-theme", next);
     } catch {}
   }
+
+
+  useEffect(() => {
+    const blockContextMenu = (e) => e.preventDefault();
+    const blockKeys = (e) => {
+      const key = (e.key || "").toLowerCase();
+      const mod = e.ctrlKey || e.metaKey;
+      if (
+        e.key === "F12" ||
+        (mod && e.shiftKey && ["i", "j", "c", "k"].includes(key)) ||
+        (mod && ["u", "s"].includes(key))
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    const detectDevtools = () => {
+      const widthGap = window.outerWidth - window.innerWidth;
+      const heightGap = window.outerHeight - window.innerHeight;
+      setDevtoolsOpen(widthGap > 160 || heightGap > 160);
+    };
+    document.addEventListener("contextmenu", blockContextMenu);
+    document.addEventListener("keydown", blockKeys, true);
+    detectDevtools();
+    const timer = setInterval(detectDevtools, 1000);
+    window.addEventListener("resize", detectDevtools);
+    return () => {
+      document.removeEventListener("contextmenu", blockContextMenu);
+      document.removeEventListener("keydown", blockKeys, true);
+      clearInterval(timer);
+      window.removeEventListener("resize", detectDevtools);
+    };
+  }, []);
 
   const [subjects, setSubjects] = useState(["physics", "chemistry", "math"]);
   const [chapters, setChapters] = useState([]);
@@ -555,6 +589,14 @@ export default function Home() {
 
   return (
     <main className="shell">
+      {devtoolsOpen ? (
+        <div className="devtools-overlay" role="alert">
+          <div className="devtools-card">
+            <h2>ডেভেলপার টুলস বন্ধ করুন</h2>
+            <p>এই ওয়েবসাইটে ডেভেলপার মোড ব্যবহার করা যাবে না। ডেভেলপার টুলস বন্ধ করলেই পেজটি আবার দেখা যাবে।</p>
+          </div>
+        </div>
+      ) : null}
       <header className="hero">
         <div className="kicker">ঢাকা বিশ্ববিদ্যালয় ‘ক’ ইউনিট</div>
         <h1>পদার্থবিজ্ঞান, রসায়ন ও উচ্চতর গণিত অনুশীলনী</h1>
