@@ -6,8 +6,6 @@ import {
   SUBJECTS,
   bn,
   bnSession,
-  buildRunItems,
-  correctAnswerText,
   formatClock,
   formatDuration,
 } from "../lib/utils";
@@ -83,24 +81,17 @@ function MathText({ text }) {
   return <>{renderMath(String(text))}</>;
 }
 
-function Explanation({ q }) {
-  const sections = [
-    ["ধারণা", q.concept],
-    ["ধাপে ধাপে সমাধান", q.solution],
-    ["শর্টকাট", q.shortcut],
-    ["বিশেষজ্ঞ মন্তব্য", q.expert],
-    ["বিকল্প পদ্ধতি", q.alternative],
-    ["উন্নত জ্ঞান", q.advanced],
-  ].filter(([, value]) => value);
+function Explanation({ data }) {
+  if (!data) return null;
   return (
     <div>
-      <p className={`answer-line${q.flawed ? " flawed" : ""}`}>
-        সঠিক উত্তর: <MathText text={correctAnswerText(q)} />
+      <p className={`answer-line${data.flawed ? " flawed" : ""}`}>
+        সঠিক উত্তর: <MathText text={data.answerText} />
       </p>
-      {q.answer_note ? <p className="small muted">{q.answer_note}</p> : null}
-      {sections.map(([label, value]) => (
-        <p className="explain hand" key={label}>
-          <b>{label}:</b> <MathText text={value} />
+      {data.answerNote ? <p className="small muted">{data.answerNote}</p> : null}
+      {(data.sections || []).map((section) => (
+        <p className="explain hand" key={section.label}>
+          <b>{section.label}:</b> <MathText text={section.value} />
         </p>
       ))}
     </div>
@@ -126,7 +117,8 @@ function Toggle({ label, checked, onChange }) {
 }
 
 export default function Home() {
-  const [questions, setQuestions] = useState([]);
+  const [meta, setMeta] = useState(null);
+  const [poolCount, setPoolCount] = useState(0);
   const [loadError, setLoadError] = useState("");
   const [view, setView] = useState("home");
   const [theme, setTheme] = useState("light");
@@ -226,16 +218,20 @@ export default function Home() {
   const [bankType, setBankType] = useState("all");
   const [bankPage, setBankPage] = useState(1);
   const [bankExpanded, setBankExpanded] = useState({});
+  const [writtenList, setWrittenList] = useState([]);
+  const [writtenExplanation, setWrittenExplanation] = useState(null);
+  const [bankData, setBankData] = useState({ items: [], total: 0, page: 1, totalPages: 1 });
+  const [explanations, setExplanations] = useState({});
 
   const timerRef = useRef(null);
 
   useEffect(() => {
-    fetch("/data/questions.json")
+    fetch("/api/meta")
       .then((r) => {
         if (!r.ok) throw new Error("data load failed");
         return r.json();
       })
-      .then(setQuestions)
+      .then(setMeta)
       .catch(() => setLoadError("প্রশ্নের ডেটা লোড করা যায়নি। পেজটি আবার লোড করে দেখো।"));
     try {
       const saved = localStorage.getItem("pcm-written-marks");
@@ -243,47 +239,24 @@ export default function Home() {
     } catch {}
   }, []);
 
-  const counts = useMemo(() => {
-    const c = {};
-    for (const s of SUBJECTS) {
-      c[s.key] = {
-        mcq: questions.filter((q) => q.subject === s.key && q.type === "mcq").length,
-        written: questions.filter((q) => q.subject === s.key && q.type === "written").length,
-      };
-    }
-    return c;
-  }, [questions]);
+  const counts = meta?.counts || { physics: { mcq: 0, written: 0 }, chemistry: { mcq: 0, written: 0 }, math: { mcq: 0, written: 0 } };
+  const chaptersBySubject = meta?.chaptersBySubject || {};
+  const sessions = meta?.sessions || [];
 
-  const chaptersBySubject = useMemo(() => {
-    const map = {};
-    for (const s of SUBJECTS) {
-      const seen = new Map();
-      for (const q of questions) {
-        if (q.subject === s.key && !seen.has(q.chapter)) seen.set(q.chapter, q.chapter_bn);
-      }
-      map[s.key] = [...seen.entries()].sort((a, b) => a[0] - b[0]).map(([n, title]) => ({ n, title }));
-    }
-    return map;
-  }, [questions]);
-
-  const sessions = useMemo(
-    () => [...new Set(questions.map((q) => q.session))].sort(),
-    [questions]
-  );
-
-  const pool = useMemo(() => {
-    return questions.filter((q) => {
-      if (q.type !== "mcq" || q.flawed) return false;
-      if (!subjects.includes(q.subject)) return false;
-      if (chapters.length && !chapters.includes(`${q.subject}-${q.chapter}`)) return false;
-      if (session !== "all" && q.session !== session) return false;
-      if (difficulty !== "all" && q.difficulty !== difficulty) return false;
-      return true;
-    });
-  }, [questions, subjects, chapters, session, difficulty]);
+  useEffect(() => {
+    if (!meta) return;
+    fetch("/api/pool", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ subjects, chapters, session, difficulty }),
+    })
+      .then((r) => r.json())
+      .then((data) => setPoolCount(data.count || 0))
+      .catch(() => setPoolCount(0));
+  }, [meta, subjects, chapters, session, difficulty]);
 
   const requestedCount = customCount ? Math.max(1, Number(customCount) || 1) : count;
-  const effectiveCount = Math.min(requestedCount, pool.length);
+  const effectiveCount = Math.min(requestedCount, poolCount);
 
   function toggleSubject(key) {
     setSubjects((prev) => {
@@ -303,11 +276,18 @@ export default function Home() {
     return 0;
   }
 
-  function startExam(fromPool) {
-    const source = fromPool || pool;
-    const n = Math.min(requestedCount, source.length);
-    if (!n) return;
-    const items = buildRunItems(source, n, shuffleQ, shuffleO);
+  async function startExam(wrongIds = null) {
+    const body = wrongIds
+      ? { ids: wrongIds, count: wrongIds.length, shuffleQ, shuffleO }
+      : { subjects, chapters, session, difficulty, count: requestedCount, shuffleQ, shuffleO };
+    const response = await fetch("/api/exam/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    const items = data.items || [];
+    if (!items.length) return;
     const duration = durationFor(items.length);
     setExam({
       items,
@@ -323,45 +303,22 @@ export default function Home() {
     setView("exam");
   }
 
-  function submitExam(auto = false) {
-    setExam((prev) => {
-      if (!prev || prev.result) return prev;
-      let correct = 0;
-      let wrong = 0;
-      let skipped = 0;
-      const bySubject = {};
-      prev.items.forEach((item, i) => {
-        const ans = prev.answers[i];
-        const key = item.q.subject;
-        bySubject[key] = bySubject[key] || { correct: 0, wrong: 0, skipped: 0, total: 0 };
-        bySubject[key].total += 1;
-        if (ans === null) {
-          skipped += 1;
-          bySubject[key].skipped += 1;
-        } else if (item.correct.includes(ans)) {
-          correct += 1;
-          bySubject[key].correct += 1;
-        } else {
-          wrong += 1;
-          bySubject[key].wrong += 1;
-        }
-      });
-      const score = correct - (prev.negative ? wrong * 0.25 : 0);
-      const answered = correct + wrong;
-      return {
-        ...prev,
-        result: {
-          correct,
-          wrong,
-          skipped,
-          score,
-          accuracy: answered ? Math.round((correct / answered) * 100) : 0,
-          timeUsed: Math.round((Date.now() - prev.startedAt) / 1000),
-          bySubject,
-          auto,
-        },
-      };
+  async function submitExam(auto = false) {
+    if (!exam || exam.result) return;
+    const response = await fetch("/api/exam/submit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        negative: exam.negative,
+        answers: exam.items.map((item, i) => ({ id: item.q.id, optionKey: exam.answers[i] })),
+      }),
     });
+    const result = await response.json().catch(() => null);
+    if (!result) return;
+    setExam((prev) => ({
+      ...prev,
+      result: { ...result, timeUsed: Math.round((Date.now() - prev.startedAt) / 1000), auto },
+    }));
     setView("result");
   }
 
@@ -383,26 +340,35 @@ export default function Home() {
     }
   }, [exam?.remaining, view]);
 
-  function startQuiz() {
-    const n = Math.min(requestedCount, pool.length);
-    if (!n) return;
-    const items = buildRunItems(pool, n, shuffleQ, shuffleO);
+  async function startQuiz() {
+    const response = await fetch("/api/quiz/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ subjects, chapters, session, difficulty, count: requestedCount, shuffleQ, shuffleO }),
+    });
+    const data = await response.json().catch(() => ({}));
+    const items = data.items || [];
+    if (!items.length) return;
     setQuiz({ items, index: 0, selected: null, locked: false, answers: [], finished: false });
     setView("quiz");
   }
 
-  function answerQuiz(orig) {
-    setQuiz((prev) => {
-      if (!prev || prev.locked) return prev;
-      const item = prev.items[prev.index];
-      const isCorrect = item.correct.includes(orig);
-      return {
-        ...prev,
-        selected: orig,
-        locked: true,
-        answers: [...prev.answers, { orig, isCorrect }],
-      };
+  async function answerQuiz(optionKey) {
+    if (!quiz || quiz.locked) return;
+    const item = quiz.items[quiz.index];
+    const response = await fetch("/api/quiz/answer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: item.q.id, optionKey }),
     });
+    const feedback = await response.json().catch(() => null);
+    if (!feedback) return;
+    setQuiz((prev) => ({
+      ...prev,
+      selected: optionKey,
+      locked: true,
+      answers: [...prev.answers, feedback],
+    }));
   }
 
   function nextQuiz() {
@@ -413,15 +379,14 @@ export default function Home() {
     });
   }
 
-  const writtenList = useMemo(() => {
-    return questions.filter((q) => {
-      if (q.type !== "written") return false;
-      if (writtenSubject !== "all" && q.subject !== writtenSubject) return false;
-      if (writtenChapter !== "all" && String(q.chapter) !== writtenChapter) return false;
-      if (writtenSession !== "all" && q.session !== writtenSession) return false;
-      return true;
-    });
-  }, [questions, writtenSubject, writtenChapter, writtenSession]);
+  useEffect(() => {
+    if (!meta) return;
+    const params = new URLSearchParams({ subject: writtenSubject, chapter: writtenChapter, session: writtenSession });
+    fetch(`/api/written?${params}`)
+      .then((r) => r.json())
+      .then((data) => setWrittenList(data.items || []))
+      .catch(() => setWrittenList([]));
+  }, [meta, writtenSubject, writtenChapter, writtenSession]);
 
   function markWritten(id, value) {
     setWrittenMarks((prev) => {
@@ -433,24 +398,37 @@ export default function Home() {
     });
   }
 
-  const bankList = useMemo(() => {
-    const term = bankSearch.trim().toLowerCase();
-    return questions.filter((q) => {
-      if (bankSubject !== "all" && q.subject !== bankSubject) return false;
-      if (bankChapter !== "all" && String(q.chapter) !== bankChapter) return false;
-      if (bankSession !== "all" && q.session !== bankSession) return false;
-      if (bankDifficulty !== "all" && q.difficulty !== bankDifficulty) return false;
-      if (bankType !== "all" && q.type !== bankType) return false;
-      if (term) {
-        const hay = `${q.question} ${q.concept} ${q.solution} ${(q.options || []).join(" ")}`.toLowerCase();
-        if (!hay.includes(term)) return false;
-      }
-      return true;
+  useEffect(() => {
+    if (!meta) return;
+    const params = new URLSearchParams({
+      search: bankSearch,
+      subject: bankSubject,
+      chapter: bankChapter,
+      session: bankSession,
+      difficulty: bankDifficulty,
+      type: bankType,
+      page: String(bankPage),
     });
-  }, [questions, bankSearch, bankSubject, bankChapter, bankSession, bankDifficulty, bankType]);
+    fetch(`/api/bank?${params}`)
+      .then((r) => r.json())
+      .then((data) => setBankData(data))
+      .catch(() => setBankData({ items: [], total: 0, page: 1, totalPages: 1 }));
+  }, [meta, bankSearch, bankSubject, bankChapter, bankSession, bankDifficulty, bankType, bankPage]);
 
-  const bankPages = Math.max(1, Math.ceil(bankList.length / 20));
-  const bankPageItems = bankList.slice((bankPage - 1) * 20, bankPage * 20);
+  const bankList = bankData.items || [];
+  const bankPages = bankData.totalPages || 1;
+  const bankPageItems = bankList;
+
+  async function loadExplanation(id) {
+    if (explanations[id]) return explanations[id];
+    const response = await fetch(`/api/question/${id}`);
+    const data = await response.json().catch(() => ({}));
+    if (data.explanation) {
+      setExplanations((prev) => ({ ...prev, [id]: data.explanation }));
+      return data.explanation;
+    }
+    return null;
+  }
 
   function setupForm(mode) {
     return (
@@ -566,10 +544,10 @@ export default function Home() {
           <Toggle label="অপশন শাফল" checked={shuffleO} onChange={setShuffleO} />
         </div>
         <p className="muted">
-          এই সেটিংয়ে পাওয়া যাবে <span className="num">{bn(pool.length)}</span>টি প্রশ্ন।
-          {requestedCount > pool.length && pool.length ? " চাওয়া সংখ্যা বেশি হওয়ায় সব প্রশ্নই নেওয়া হবে।" : ""}
+          এই সেটিংয়ে পাওয়া যাবে <span className="num">{bn(poolCount)}</span>টি প্রশ্ন।
+          {requestedCount > poolCount && poolCount ? " চাওয়া সংখ্যা বেশি হওয়ায় সব প্রশ্নই নেওয়া হবে।" : ""}
         </p>
-        <button className="btn primary" disabled={!pool.length} onClick={() => (mode === "quiz" ? startQuiz() : startExam())}>
+        <button className="btn primary" disabled={!poolCount} onClick={() => (mode === "quiz" ? startQuiz() : startExam())}>
           {mode === "quiz" ? "কুইজ শুরু করুন" : "পরীক্ষা শুরু করুন"}
         </button>
       </div>
@@ -601,7 +579,7 @@ export default function Home() {
         <div className="kicker">ঢাকা বিশ্ববিদ্যালয় ‘ক’ ইউনিট</div>
         <h1>পদার্থবিজ্ঞান, রসায়ন ও উচ্চতর গণিত অনুশীলনী</h1>
         <p>
-          মোট <span className="num">{bn(questions.length)}</span>টি প্রশ্ন — নিজের পছন্দমতো প্রশ্ন সংখ্যা ও সময় ঠিক করে
+          মোট <span className="num">{bn(meta?.total || 0)}</span>টি প্রশ্ন — নিজের পছন্দমতো প্রশ্ন সংখ্যা ও সময় ঠিক করে
           পরীক্ষা প্র্যাকটিস, কুইজ আর লিখিত অনুশীলন করো।
         </p>
       </header>
@@ -623,9 +601,9 @@ export default function Home() {
         </button>
       </nav>
 
-      {!questions.length ? <div className="card empty">প্রশ্ন লোড হচ্ছে…</div> : null}
+      {!meta ? <div className="card empty">প্রশ্ন লোড হচ্ছে…</div> : null}
 
-      {view === "home" && questions.length ? (
+      {view === "home" && meta ? (
         <div className="grid">
           <div className="grid cards">
             {SUBJECTS.map((s) => (
@@ -637,10 +615,10 @@ export default function Home() {
             ))}
             <div className="card">
               <h3>সর্বমোট</h3>
-              <div className="stat-num num">{bn(questions.length)}</div>
+              <div className="stat-num num">{bn(meta?.total || 0)}</div>
               <p className="muted">
-                MCQ <span className="num">{bn(questions.filter((q) => q.type === "mcq").length)}</span>টি • লিখিত{" "}
-                <span className="num">{bn(questions.filter((q) => q.type === "written").length)}</span>টি
+                MCQ <span className="num">{bn(meta.mcq)}</span>টি • লিখিত{" "}
+                <span className="num">{bn(meta.written)}</span>টি
               </p>
             </div>
           </div>
@@ -684,11 +662,11 @@ export default function Home() {
               {exam.items[exam.current].options.map((opt, i) => (
                 <button
                   key={i}
-                  className={`option${exam.answers[exam.current] === opt.orig ? " selected" : ""}`}
+                  className={`option${exam.answers[exam.current] === opt.key ? " selected" : ""}`}
                   onClick={() =>
                     setExam((prev) => {
                       const answers = [...prev.answers];
-                      answers[prev.current] = opt.orig;
+                      answers[prev.current] = opt.key;
                       return { ...prev, answers };
                     })
                   }
@@ -772,11 +750,7 @@ export default function Home() {
               <button
                 className="btn accent"
                 disabled={!exam.result.wrong}
-                onClick={() => {
-                  const wrongPool = exam.items.filter((item, i) => exam.answers[i] !== null && !item.correct.includes(exam.answers[i])).map((item) => item.q);
-                  setCustomCount(String(wrongPool.length));
-                  startExam(wrongPool);
-                }}
+                onClick={() => startExam(exam.result.wrongIds || [])}
               >
                 ভুল প্রশ্নগুলো আবার অনুশীলন করুন
               </button>
@@ -785,22 +759,17 @@ export default function Home() {
           </div>
           <div className="card">
             <h3>পূর্ণ রিভিউ</h3>
-            {exam.items.map((item, i) => {
-              const ans = exam.answers[i];
-              const isCorrect = ans !== null && item.correct.includes(ans);
-              return (
-                <div className="review-item" key={item.q.id}>
-                  <QuestionMeta q={item.q} indexLabel={`প্রশ্ন ${bn(i + 1)}`} />
-                  <p className="qtext"><MathText text={item.q.question} /></p>
-                  <p>
-                    তোমার উত্তর:{" "}
-                    {ans === null ? "দেওয়া হয়নি" : `(${OPTION_LABELS[item.options.findIndex((o) => o.orig === ans)]}) ${item.options.find((o) => o.orig === ans)?.text}`}
-                    {ans !== null ? (isCorrect ? " ✓" : " ✗") : ""}
-                  </p>
-                  <Explanation q={item.q} />
-                </div>
-              );
-            })}
+            {(exam.result.review || []).map((item, i) => (
+              <div className="review-item" key={item.q.id}>
+                <QuestionMeta q={item.q} indexLabel={`প্রশ্ন ${bn(i + 1)}`} />
+                <p className="qtext"><MathText text={item.q.question} /></p>
+                <p>
+                  তোমার উত্তর: {item.skipped ? "দেওয়া হয়নি" : <MathText text={item.yourAnswerText} />}
+                  {!item.skipped ? (item.isCorrect ? " ✓" : " ✗") : ""}
+                </p>
+                <Explanation data={item.explanation} />
+              </div>
+            ))}
           </div>
         </div>
       ) : null}
@@ -822,7 +791,7 @@ export default function Home() {
                 <div className="review-item" key={item.q.id}>
                   <QuestionMeta q={item.q} indexLabel={`প্রশ্ন ${bn(i + 1)}`} />
                   <p className="qtext"><MathText text={item.q.question} /></p>
-                  <Explanation q={item.q} />
+                  <Explanation data={quiz.answers[i]?.explanation} />
                 </div>
               ))}
             </div>
@@ -842,15 +811,16 @@ export default function Home() {
             <div className="options">
               {quiz.items[quiz.index].options.map((opt, i) => {
                 const item = quiz.items[quiz.index];
+                const feedback = quiz.answers[quiz.answers.length - 1];
                 const cls = quiz.locked
-                  ? item.correct.includes(opt.orig)
+                  ? feedback?.correctKeys?.includes(opt.key)
                     ? " correct"
-                    : quiz.selected === opt.orig
+                    : quiz.selected === opt.key
                       ? " wrong"
                       : ""
                   : "";
                 return (
-                  <button key={i} className={`option${cls}`} disabled={quiz.locked} onClick={() => answerQuiz(opt.orig)}>
+                  <button key={i} className={`option${cls}`} disabled={quiz.locked} onClick={() => answerQuiz(opt.key)}>
                     <b>({OPTION_LABELS[i]})</b> <MathText text={opt.text} />
                   </button>
                 );
@@ -861,7 +831,7 @@ export default function Home() {
                 <p className={quiz.answers[quiz.answers.length - 1]?.isCorrect ? "answer-line" : "answer-line flawed"}>
                   {quiz.answers[quiz.answers.length - 1]?.isCorrect ? "সঠিক উত্তর!" : "ভুল উত্তর।"}
                 </p>
-                <Explanation q={quiz.items[quiz.index].q} />
+                <Explanation data={quiz.answers[quiz.answers.length - 1]?.explanation} />
                 <button className="btn primary" onClick={nextQuiz}>
                   {quiz.index + 1 >= quiz.items.length ? "ফলাফল দেখুন" : "পরের প্রশ্ন →"}
                 </button>
@@ -877,7 +847,7 @@ export default function Home() {
             <h2>লিখিত অনুশীলন</h2>
             <p className="muted">
               পারি মার্ক করা: <span className="num">{bn(Object.values(writtenMarks).filter((v) => v === "known").length)}</span> /{" "}
-              <span className="num">{bn(questions.filter((q) => q.type === "written").length)}</span>
+              <span className="num">{bn(meta.written)}</span>
             </p>
             <div className="toolbar">
               <select value={writtenSubject} onChange={(e) => setWrittenSubject(e.target.value)}>
@@ -908,6 +878,7 @@ export default function Home() {
                   onClick={() => {
                     setWrittenOpen(writtenOpen === q.id ? null : q.id);
                     setWrittenRevealed(false);
+                    setWrittenExplanation(null);
                   }}
                 >
                   {writtenOpen === q.id ? "বন্ধ করুন" : "খুলুন"}
@@ -915,10 +886,19 @@ export default function Home() {
                 {writtenOpen === q.id ? (
                   <div className="mt">
                     {!writtenRevealed ? (
-                      <button className="btn primary" onClick={() => setWrittenRevealed(true)}>উত্তর দেখুন</button>
+                      <button
+                        className="btn primary"
+                        onClick={async () => {
+                          const data = await loadExplanation(q.id);
+                          setWrittenExplanation(data);
+                          setWrittenRevealed(true);
+                        }}
+                      >
+                        উত্তর দেখুন
+                      </button>
                     ) : (
                       <div>
-                        <Explanation q={q} />
+                        <Explanation data={writtenExplanation} />
                         <div className="row">
                           <button className="btn accent" onClick={() => markWritten(q.id, "known")}>পারি</button>
                           <button className="btn" onClick={() => markWritten(q.id, "unknown")}>পারিনি</button>
@@ -964,7 +944,7 @@ export default function Home() {
               <option value="written">শুধু লিখিত</option>
             </select>
           </div>
-          <p className="muted">পাওয়া গেছে <span className="num">{bn(bankList.length)}</span>টি প্রশ্ন।</p>
+          <p className="muted">পাওয়া গেছে <span className="num">{bn(bankData.total || 0)}</span>টি প্রশ্ন।</p>
           {bankPageItems.map((q) => (
             <div className="list-item" key={q.id}>
               <QuestionMeta q={q} indexLabel={q.type === "mcq" ? `প্রশ্ন ${bn(q.q_no)}` : `লিখিত ${bn(q.q_no)}`} />
@@ -976,10 +956,16 @@ export default function Home() {
                   ))}
                 </div>
               ) : null}
-              <button className="btn" onClick={() => setBankExpanded((p) => ({ ...p, [q.id]: !p[q.id] }))}>
+              <button
+                className="btn"
+                onClick={async () => {
+                  if (!bankExpanded[q.id]) await loadExplanation(q.id);
+                  setBankExpanded((p) => ({ ...p, [q.id]: !p[q.id] }));
+                }}
+              >
                 {bankExpanded[q.id] ? "উত্তর লুকান" : "উত্তর ও সমাধান দেখুন"}
               </button>
-              {bankExpanded[q.id] ? <Explanation q={q} /> : null}
+              {bankExpanded[q.id] ? <Explanation data={explanations[q.id]} /> : null}
             </div>
           ))}
           <div className="row spread mt">

@@ -7,7 +7,7 @@ Live site: https://du-a-unit-pcm-exam-practice.vercel.app
 ## Tech stack
 
 - Next.js (App Router) + React
-- Question data in `public/data/questions.json`
+- Question data kept server-side in `data/questions.json` and served through API routes (answers are only sent after submission or reveal)
 - Hind Siliguri for Bengali text, Anek Bangla for numbering
 - Deployed on Vercel with GitHub auto-deploy from `main`
 
