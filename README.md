@@ -1,6 +1,15 @@
 # DU A Unit PCM Exam Practice
 
-A Bengali practice website for Dhaka University A Unit Physics, Chemistry, and Higher Math past questions.
+A modern Next.js quiz web app for Dhaka University A Unit Physics, Chemistry, and Higher Math past questions.
+
+Live site: https://du-a-unit-pcm-exam-practice.vercel.app
+
+## Tech stack
+
+- Next.js (App Router) + React
+- Question data in `public/data/questions.json`
+- Hind Siliguri for Bengali text, Anek Bangla for numbering
+- Deployed on Vercel with GitHub auto-deploy from `main`
 
 ## Contents
 
@@ -11,11 +20,22 @@ A Bengali practice website for Dhaka University A Unit Physics, Chemistry, and H
 
 ## Features
 
-- Timed exam practice with custom subject, chapter, session, difficulty, question count, and time settings
-- Instant-feedback quiz mode
+- Timed exam practice with subject, chapter, session, difficulty, question-count, and time settings
+- Optional negative marking, question palette, mark-for-review, auto-submit on timeout
+- Results with subject-wise breakdown, full review, and retry-wrong
+- Instant-feedback quiz mode with running score
 - Written-question practice with answer reveal and self-marking
 - Searchable question bank with filters and solutions
 
-## Deployment
+## Run locally
 
-This is a static website. Deploy the repository root on Vercel; `index.html` is the entry point.
+```bash
+npm install
+npm run dev
+```
+
+## Build
+
+```bash
+npm run build
+```
