@@ -211,3 +211,91 @@ html[data-theme="dark"] .hand {
 .frac-den { padding: 0 4px; }
 .sqrt-inner { border-top: 1.5px solid currentColor; padding: 0 2px; }
 sup, sub { font-size: 0.72em; line-height: 0; }
+
+/* Theme-synced controls + refreshed UI */
+html { color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }
+
+body {
+  background:
+    radial-gradient(900px 420px at 12% -80px, rgba(99, 102, 241, 0.16), transparent 60%),
+    radial-gradient(820px 380px at 92% 0, rgba(20, 184, 166, 0.14), transparent 58%),
+    var(--bg);
+}
+html[data-theme="dark"] body {
+  background:
+    radial-gradient(900px 420px at 12% -80px, rgba(99, 102, 241, 0.28), transparent 60%),
+    radial-gradient(820px 380px at 92% 0, rgba(20, 184, 166, 0.2), transparent 58%),
+    var(--bg);
+}
+
+.hero {
+  background: linear-gradient(120deg, #1e1b4b 0%, #4338ca 42%, #0ea5a4 100%);
+  border-radius: 0 0 32px 32px;
+}
+html[data-theme="dark"] .hero {
+  background: linear-gradient(120deg, #0b1026 0%, #312e81 48%, #0f766e 100%);
+}
+
+.nav {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px;
+  box-shadow: var(--shadow);
+}
+.nav button { border-color: transparent; background: transparent; }
+.nav button.active {
+  background: linear-gradient(120deg, #4338ca, #0ea5a4);
+  border-color: transparent;
+  color: #fff;
+}
+.theme-toggle.on { background: linear-gradient(120deg, #312e81, #0f766e); color: #fff; }
+
+.btn.primary, .preset-row button.active {
+  background: linear-gradient(120deg, #4338ca, #0ea5a4);
+  border-color: transparent;
+  color: #fff;
+}
+.card { border-radius: 22px; }
+.stat-num { color: #4338ca; }
+html[data-theme="dark"] .stat-num { color: #a5b4fc; }
+
+/* Toggle switches (theme-synced) */
+.toggle {
+  position: relative;
+  width: 54px;
+  height: 30px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  transition: background 0.2s ease, border-color 0.2s ease;
+  padding: 0;
+}
+.toggle-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+.toggle.on {
+  background: linear-gradient(120deg, #4338ca, #0ea5a4);
+  border-color: transparent;
+}
+.toggle.on .toggle-knob { transform: translateX(24px); background: #fff; }
+.toggle:focus-visible { outline: 2px solid var(--brand-2); outline-offset: 2px; }
+
+/* Selectable chips (theme-synced) */
+button.check { color: var(--ink); }
+.check.on {
+  background: linear-gradient(120deg, #4338ca, #0ea5a4);
+  border-color: transparent;
+  color: #fff;
+}
+html[data-theme="dark"] .check { background: var(--surface-2); }
+html[data-theme="dark"] .check.on { color: #fff; }

@@ -107,6 +107,24 @@ function Explanation({ q }) {
   );
 }
 
+function Toggle({ label, checked, onChange }) {
+  return (
+    <div className="switch">
+      <span>{label}</span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        className={`toggle${checked ? " on" : ""}`}
+        onClick={() => onChange(!checked)}
+      >
+        <span className="toggle-knob" />
+      </button>
+    </div>
+  );
+}
+
 export default function Home() {
   const [questions, setQuestions] = useState([]);
   const [loadError, setLoadError] = useState("");
@@ -114,7 +132,26 @@ export default function Home() {
   const [theme, setTheme] = useState("light");
 
   useEffect(() => {
-    setTheme(document.documentElement.dataset.theme || "light");
+    const syncTheme = () => {
+      const saved = localStorage.getItem("pcm-theme");
+      const next = saved || document.documentElement.dataset.theme || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.dataset.theme = next;
+      setTheme(next);
+    };
+    syncTheme();
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onMedia = () => {
+      if (!localStorage.getItem("pcm-theme")) syncTheme();
+    };
+    const onStorage = (e) => {
+      if (e.key === "pcm-theme") syncTheme();
+    };
+    media.addEventListener?.("change", onMedia);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      media.removeEventListener?.("change", onMedia);
+      window.removeEventListener("storage", onStorage);
+    };
   }, []);
 
   function toggleTheme() {
@@ -389,10 +426,16 @@ export default function Home() {
           <label>বিষয়</label>
           <div className="checks">
             {SUBJECTS.map((s) => (
-              <label className="check" key={s.key}>
-                <input type="checkbox" checked={subjects.includes(s.key)} onChange={() => toggleSubject(s.key)} />
+              <button
+                type="button"
+                key={s.key}
+                aria-pressed={subjects.includes(s.key)}
+                className={`check${subjects.includes(s.key) ? " on" : ""}`}
+                onClick={() => toggleSubject(s.key)}
+              >
+                {subjects.includes(s.key) ? "✓ " : ""}
                 {s.bn}
-              </label>
+              </button>
             ))}
           </div>
         </div>
@@ -403,10 +446,16 @@ export default function Home() {
               (chaptersBySubject[sk] || []).map((ch) => {
                 const key = `${sk}-${ch.n}`;
                 return (
-                  <label className="check" key={key}>
-                    <input type="checkbox" checked={chapters.includes(key)} onChange={() => toggleChapter(key)} />
+                  <button
+                    type="button"
+                    key={key}
+                    aria-pressed={chapters.includes(key)}
+                    className={`check${chapters.includes(key) ? " on" : ""}`}
+                    onClick={() => toggleChapter(key)}
+                  >
+                    {chapters.includes(key) ? "✓ " : ""}
                     {SUBJECTS.find((s) => s.key === sk).bn} <span className="num">{bn(ch.n)}</span>
-                  </label>
+                  </button>
                 );
               })
             )}
@@ -474,22 +523,13 @@ export default function Home() {
               ) : null}
             </div>
             <div className="switches">
-              <label className="switch">
-                <span>নেগেটিভ মার্কিং (−০.২৫)</span>
-                <input type="checkbox" checked={negative} onChange={(e) => setNegative(e.target.checked)} />
-              </label>
+              <Toggle label="নেগেটিভ মার্কিং (−০.২৫)" checked={negative} onChange={setNegative} />
             </div>
           </>
         ) : null}
         <div className="switches mt">
-          <label className="switch">
-            <span>প্রশ্ন শাফল</span>
-            <input type="checkbox" checked={shuffleQ} onChange={(e) => setShuffleQ(e.target.checked)} />
-          </label>
-          <label className="switch">
-            <span>অপশন শাফল</span>
-            <input type="checkbox" checked={shuffleO} onChange={(e) => setShuffleO(e.target.checked)} />
-          </label>
+          <Toggle label="প্রশ্ন শাফল" checked={shuffleQ} onChange={setShuffleQ} />
+          <Toggle label="অপশন শাফল" checked={shuffleO} onChange={setShuffleO} />
         </div>
         <p className="muted">
           এই সেটিংয়ে পাওয়া যাবে <span className="num">{bn(pool.length)}</span>টি প্রশ্ন।
@@ -536,7 +576,7 @@ export default function Home() {
             {label}
           </button>
         ))}
-        <button className="theme-toggle" onClick={toggleTheme} aria-label="থিম বদলান">
+        <button className={`theme-toggle${theme === "dark" ? " on" : ""}`} onClick={toggleTheme} aria-label="থিম বদলান" aria-pressed={theme === "dark"}>
           {theme === "dark" ? "☀ লাইট মোড" : "☾ ডার্ক মোড"}
         </button>
       </nav>
