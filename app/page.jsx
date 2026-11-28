@@ -33,69 +33,10 @@ function QuestionMeta({ q, indexLabel }) {
   );
 }
 
-function renderMath(text, keyPrefix = "m") {
-  const pattern =
-    /\^\(([^()]*)\)|\^\{([^{}]*)\}|\^([A-Za-z0-9+\-−]+)|_\(([^()]*)\)|_\{([^{}]*)\}|_([A-Za-z0-9]+)|√\(([^()]*)\)|\(([^()]{1,60})\)\/\(([^()]{1,60})\)|(?<![\w.])(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)(?![\w.])/g;
-  const parts = [];
-  let last = 0;
-  let match;
-  let i = 0;
-  while ((match = pattern.exec(text)) !== null) {
-    if (match.index > last) parts.push(text.slice(last, match.index));
-    const key = `${keyPrefix}-${i++}`;
-    if (match[1] !== undefined || match[2] !== undefined || match[3] !== undefined) {
-      const inner = match[1] ?? match[2] ?? match[3];
-      parts.push(<sup key={key}>{renderMath(inner, key)}</sup>);
-    } else if (match[4] !== undefined || match[5] !== undefined || match[6] !== undefined) {
-      const inner = match[4] ?? match[5] ?? match[6];
-      parts.push(<sub key={key}>{renderMath(inner, key)}</sub>);
-    } else if (match[7] !== undefined) {
-      parts.push(
-        <span key={key} className="sqrt">
-          √<span className="sqrt-inner">{renderMath(match[7], key)}</span>
-        </span>
-      );
-    } else if (match[8] !== undefined) {
-      parts.push(
-        <span key={key} className="frac">
-          <span className="frac-num">{renderMath(match[8], key)}</span>
-          <span className="frac-den">{renderMath(match[9], key)}</span>
-        </span>
-      );
-    } else {
-      parts.push(
-        <span key={key} className="frac">
-          <span className="frac-num">{match[10]}</span>
-          <span className="frac-den">{match[11]}</span>
-        </span>
-      );
-    }
-    last = pattern.lastIndex;
-  }
-  if (last < text.length) parts.push(text.slice(last));
-  return parts;
-}
-
-function MathText({ text }) {
-  if (!text) return null;
-  return <>{renderMath(String(text))}</>;
-}
-
-function Explanation({ data }) {
-  if (!data) return null;
-  return (
-    <div>
-      <p className={`answer-line${data.flawed ? " flawed" : ""}`}>
-        সঠিক উত্তর: <MathText text={data.answerText} />
-      </p>
-      {data.answerNote ? <p className="small muted">{data.answerNote}</p> : null}
-      {(data.sections || []).map((section) => (
-        <p className="explain hand" key={section.label}>
-          <b>{section.label}:</b> <MathText text={section.value} />
-        </p>
-      ))}
-    </div>
-  );
+function Explanation({ data, theme }) {
+  if (!data?.image) return null;
+  const src = `${data.image}${data.image.includes("?") ? "&" : "?"}theme=${theme}`;
+  return <img className="qimg" src={src} alt="সমাধান" draggable="false" />;
 }
 
 function Toggle({ label, checked, onChange }) {
@@ -154,6 +95,11 @@ export default function Home() {
     try {
       localStorage.setItem("pcm-theme", next);
     } catch {}
+  }
+
+  function imgSrc(url) {
+    if (!url) return "";
+    return `${url}${url.includes("?") ? "&" : "?"}theme=${theme}`;
   }
 
 
@@ -657,7 +603,7 @@ export default function Home() {
               <div style={{ width: `${(exam.answers.filter((a) => a !== null).length / exam.items.length) * 100}%` }} />
             </div>
             <QuestionMeta q={exam.items[exam.current].q} indexLabel={`প্রশ্ন ${bn(exam.current + 1)}`} />
-            <p className="qtext"><MathText text={exam.items[exam.current].q.question} /></p>
+            <img className="qimg" src={imgSrc(exam.items[exam.current].q.image)} alt="প্রশ্ন" draggable="false" />
             <div className="options">
               {exam.items[exam.current].options.map((opt, i) => (
                 <button
@@ -671,7 +617,7 @@ export default function Home() {
                     })
                   }
                 >
-                  <b>({OPTION_LABELS[i]})</b> <MathText text={opt.text} />
+                  <b>({OPTION_LABELS[i]})</b>
                 </button>
               ))}
             </div>
@@ -762,12 +708,12 @@ export default function Home() {
             {(exam.result.review || []).map((item, i) => (
               <div className="review-item" key={item.q.id}>
                 <QuestionMeta q={item.q} indexLabel={`প্রশ্ন ${bn(i + 1)}`} />
-                <p className="qtext"><MathText text={item.q.question} /></p>
+                <img className="qimg" src={imgSrc(item.q.image)} alt="প্রশ্ন" draggable="false" />
                 <p>
-                  তোমার উত্তর: {item.skipped ? "দেওয়া হয়নি" : <MathText text={item.yourAnswerText} />}
+                  তোমার উত্তর: {item.skipped ? "দেওয়া হয়নি" : `(${item.yourAnswerLabel})`}
                   {!item.skipped ? (item.isCorrect ? " ✓" : " ✗") : ""}
                 </p>
-                <Explanation data={item.explanation} />
+                <Explanation data={item.explanation} theme={theme} />
               </div>
             ))}
           </div>
@@ -790,8 +736,8 @@ export default function Home() {
               {quiz.items.map((item, i) => (
                 <div className="review-item" key={item.q.id}>
                   <QuestionMeta q={item.q} indexLabel={`প্রশ্ন ${bn(i + 1)}`} />
-                  <p className="qtext"><MathText text={item.q.question} /></p>
-                  <Explanation data={quiz.answers[i]?.explanation} />
+                  <img className="qimg" src={imgSrc(item.q.image)} alt="প্রশ্ন" draggable="false" />
+                  <Explanation data={quiz.answers[i]?.explanation} theme={theme} />
                 </div>
               ))}
             </div>
@@ -807,7 +753,7 @@ export default function Home() {
               </span>
             </div>
             <QuestionMeta q={quiz.items[quiz.index].q} indexLabel={`প্রশ্ন ${bn(quiz.index + 1)}`} />
-            <p className="qtext"><MathText text={quiz.items[quiz.index].q.question} /></p>
+            <img className="qimg" src={imgSrc(quiz.items[quiz.index].q.image)} alt="প্রশ্ন" draggable="false" />
             <div className="options">
               {quiz.items[quiz.index].options.map((opt, i) => {
                 const item = quiz.items[quiz.index];
@@ -821,7 +767,7 @@ export default function Home() {
                   : "";
                 return (
                   <button key={i} className={`option${cls}`} disabled={quiz.locked} onClick={() => answerQuiz(opt.key)}>
-                    <b>({OPTION_LABELS[i]})</b> <MathText text={opt.text} />
+                    <b>({OPTION_LABELS[i]})</b>
                   </button>
                 );
               })}
@@ -831,7 +777,7 @@ export default function Home() {
                 <p className={quiz.answers[quiz.answers.length - 1]?.isCorrect ? "answer-line" : "answer-line flawed"}>
                   {quiz.answers[quiz.answers.length - 1]?.isCorrect ? "সঠিক উত্তর!" : "ভুল উত্তর।"}
                 </p>
-                <Explanation data={quiz.answers[quiz.answers.length - 1]?.explanation} />
+                <Explanation data={quiz.answers[quiz.answers.length - 1]?.explanation} theme={theme} />
                 <button className="btn primary" onClick={nextQuiz}>
                   {quiz.index + 1 >= quiz.items.length ? "ফলাফল দেখুন" : "পরের প্রশ্ন →"}
                 </button>
@@ -872,7 +818,7 @@ export default function Home() {
             {writtenList.map((q) => (
               <div className="list-item" key={q.id}>
                 <QuestionMeta q={q} indexLabel={`লিখিত ${bn(q.q_no)}`} />
-                <p className="qtext"><MathText text={q.question} /></p>
+                <img className="qimg" src={imgSrc(q.image)} alt="প্রশ্ন" draggable="false" />
                 <button
                   className="btn"
                   onClick={() => {
@@ -898,7 +844,7 @@ export default function Home() {
                       </button>
                     ) : (
                       <div>
-                        <Explanation data={writtenExplanation} />
+                        <Explanation data={writtenExplanation} theme={theme} />
                         <div className="row">
                           <button className="btn accent" onClick={() => markWritten(q.id, "known")}>পারি</button>
                           <button className="btn" onClick={() => markWritten(q.id, "unknown")}>পারিনি</button>
@@ -948,14 +894,7 @@ export default function Home() {
           {bankPageItems.map((q) => (
             <div className="list-item" key={q.id}>
               <QuestionMeta q={q} indexLabel={q.type === "mcq" ? `প্রশ্ন ${bn(q.q_no)}` : `লিখিত ${bn(q.q_no)}`} />
-              <p className="qtext"><MathText text={q.question} /></p>
-              {q.type === "mcq" ? (
-                <div className="options">
-                  {(q.options || []).map((opt, i) => (
-                    <div className="option" key={i}><b>({OPTION_LABELS[i]})</b> <MathText text={opt} /></div>
-                  ))}
-                </div>
-              ) : null}
+              <img className="qimg" src={imgSrc(q.image)} alt="প্রশ্ন" draggable="false" />
               <button
                 className="btn"
                 onClick={async () => {
@@ -965,7 +904,7 @@ export default function Home() {
               >
                 {bankExpanded[q.id] ? "উত্তর লুকান" : "উত্তর ও সমাধান দেখুন"}
               </button>
-              {bankExpanded[q.id] ? <Explanation data={explanations[q.id]} /> : null}
+              {bankExpanded[q.id] ? <Explanation data={explanations[q.id]} theme={theme} /> : null}
             </div>
           ))}
           <div className="row spread mt">
